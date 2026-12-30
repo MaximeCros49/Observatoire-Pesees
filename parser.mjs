@@ -1,3 +1,4 @@
+import {productFromHeader} from './products.mjs';
 export const TARGET=334.5, LOW=326.5, HIGH=342.5;
 export const classify=v=>v<LOW?'low':v>HIGH?'high':'ok';
 export function parsePages(pages){
@@ -60,10 +61,11 @@ export function parsePages(pages){
     const count=Number(row[1]);
     if(count>found.length||!roundedMatches(100*count/found.length,row[2]))throw error('le nombre de pesées (pourcentages de l’échantillon)');
   }
-  const product=full.match(/\bCDD\s*\d+\b/i)?.[0]||'CDD';
+  const productKey=productFromHeader(full);
+  const product=productKey==='CDD'?'CDD 300':productKey;
   const date=full.match(/\b\d{2}\/\d{2}\/\d{4}\s*-\s*\d{2}:\d{2}/)?.[0]||'';
   const lot=full.match(/\b(?:NO\s+LOT|N[°º]\s*LOT)\s*([\w-]+)/i)?.[1]||'';
-  return {values:found,product,date,lot};
+  return {values:found,product,productKey,date,lot};
 }
 export function stats(values){
   const n=values.length, weights=values.map(p=>p.weight), avg=weights.reduce((a,b)=>a+b,0)/n;
