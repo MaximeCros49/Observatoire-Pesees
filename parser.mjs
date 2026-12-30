@@ -65,7 +65,9 @@ export function parsePages(pages){
   const product=productKey==='CDD'?'CDD 300':productKey;
   const date=full.match(/\b\d{2}\/\d{2}\/\d{4}\s*-\s*\d{2}:\d{2}/)?.[0]||'';
   const lot=full.match(/\b(?:NO\s+LOT|N[°º]\s*LOT)\s*([\w-]+)/i)?.[1]||'';
-  return {values:found,product,productKey,date,lot};
+  const nominalText=full.match(/Nominal\s+(\d+(?:[.,]\d+)?)\s*g\b/i)?.[1];
+  const nominal=nominalText?Number(nominalText.replace(',','.')):null;
+  return {values:found,product,productKey,date,lot,nominal};
 }
 export function stats(values){
   const n=values.length, weights=values.map(p=>p.weight), avg=weights.reduce((a,b)=>a+b,0)/n;

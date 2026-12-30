@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id), fmt=(v,d=1)=>Number.isFinite(v)?v.toLoc
 const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 let product='CDD',threshold=makeThreshold(334.5,8),TARGET=334.5,LOW=326.5,HIGH=342.5;
-const sessions=new Map(),settings=new Map(Object.entries(PRODUCTS).map(([id,p])=>[id,{target:p.target??null,tolerance:p.tolerance??null}]));
+const sessions=new Map(),settings=new Map(Object.entries(PRODUCTS).map(([id,p])=>[id,{target:p.target??null,tolerance:p.tolerance??null,theoretical:!!p.theoretical}]));
 const classify=v=>classifyWeight(v,threshold);
 const stats=v=>{if(!v.length)return null;const result=rawStats(v);const count={low:null,ok:null,high:null};if(threshold){count.low=count.ok=count.high=0;for(const p of v)count[classify(p.weight)]++;}return {...result,count}};
 
@@ -88,7 +88,7 @@ function syncThreshold(){
  $('targetInput').value=cfg.target??'';$('toleranceInput').value=cfg.tolerance??'';
  $('targetValue').textContent=threshold?g(TARGET):'Non définie';
  $('targetRange').textContent=threshold?fmt(LOW)+' – '+g(HIGH):'Pas de seuil appliqué';
- $('thresholdNote').textContent=threshold?'Seuils internes appliqués uniquement à ce produit.':'Moyennes et écarts-types disponibles. Renseigne cible et tolérance pour activer les couleurs et la conformité.';
+ $('thresholdNote').textContent=threshold?(cfg.theoretical?'Cible théorique provisoire à vérifier.':'Seuils internes appliqués uniquement à ce produit.'):'Moyennes et écarts-types disponibles. Renseigne cible et tolérance pour activer les couleurs et la conformité.';
  $('bandLegend').hidden=!threshold;
  $('distNote').textContent=threshold?'Selon les limites internes':'Distribution des poids sans seuil interne';
  $('heatNote').textContent=threshold?'Chaque case représente le poids moyen d’un groupe de 3 pesées. Bleu : léger · Vert : conforme · Rouge : lourd.':'Chaque case représente le poids moyen d’un groupe de 3 pesées, sans classification.';
@@ -111,10 +111,20 @@ $('applyThreshold').onclick=()=>{
  if(busy)return;
  const t=$('targetInput').value.trim(),d=$('toleranceInput').value.trim();
  if((t||d)&&(!t||!d||!makeThreshold(Number(t),Number(d)))){resetNotices();notice('Renseigne à la fois une cible positive et une tolérance supérieure ou égale à zéro, inférieure à la cible. Pour retirer les seuils, vide les deux champs.',true);return;}
- settings.set(product,{target:t?Number(t):null,tolerance:d?Number(d):null});
+ settings.set(product,{target:t?Number(t):null,tolerance:d?Number(d):null,theoretical:false});
  resetNotices();syncThreshold();refresh();
 };
-function refresh(){reports.sort((a,b)=>a.ts.localeCompare(b.ts)||a.lot.localeCompare(b.lot));const sel=$('lot').value;$('lot').innerHTML='<option value="">Tous</option>'+[...new Set(reports.map(r=>r.lot))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(l=>'<option>'+esc(l)+'</option>').join('');$('lot').value=[...$('lot').options].some(o=>o.value===sel)?sel:'';$('uploadText').textContent=reports.length?(demo?'Données fictives · ':'')+reports.length+' ticket(s) en mémoire · ajoute d’autres PDF si besoin.':'Sélectionne un dossier semaine/année ou des tickets PDF.';$('clear').disabled=!reports.length;$('empty').hidden=reports.length>0;$('results').hidden=!reports.length;render()}
+function nominalNotice(){
+ const nominals=[...new Set(reports.map(r=>r.nominal).filter(Number.isFinite))].sort((a,b)=>a-b);
+ const cfg=settings.get(product);
+ const base=threshold?(cfg.theoretical?'Cible théorique provisoire à vérifier.':'Seuils internes appliqués uniquement à ce produit.'):'Moyennes et écarts-types disponibles. Renseigne cible et tolérance pour activer les couleurs et la conformité.';
+ let text=base;
+ if(nominals.length)text+=' Nominal indiqué sur les PDF : '+nominals.map(n=>g(n)).join(' / ')+'.';
+ if(threshold&&nominals.some(n=>n<LOW||n>HIGH))text+=' Attention : l’écart entre le nominal du PDF et la cible interne dépasse la tolérance. Vérifie la cible avant d’interpréter la conformité.';
+ $('thresholdNote').textContent=text;
+ $('thresholdNote').classList.toggle('threshold-warning',!!threshold&&nominals.some(n=>n<LOW||n>HIGH));
+}
+function refresh(){nominalNotice();reports.sort((a,b)=>a.ts.localeCompare(b.ts)||a.lot.localeCompare(b.lot));const sel=$('lot').value;$('lot').innerHTML='<option value="">Tous</option>'+[...new Set(reports.map(r=>r.lot))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(l=>'<option>'+esc(l)+'</option>').join('');$('lot').value=[...$('lot').options].some(o=>o.value===sel)?sel:'';$('uploadText').textContent=reports.length?(demo?'Données fictives · ':'')+reports.length+' ticket(s) en mémoire · ajoute d’autres PDF si besoin.':'Sélectionne un dossier semaine/année ou des tickets PDF.';$('clear').disabled=!reports.length;$('empty').hidden=reports.length>0;$('results').hidden=!reports.length;render()}
 const metric=(title,val,sub,cls='')=>'<div class="metric"><span>'+title+'</span><strong class="'+cls+'">'+val+'</strong><small>'+sub+'</small></div>';
 function render(){filtered=reports.filter(r=>(!$('from').value||r.ts.slice(0,10)>=$('from').value)&&(!$('to').value||r.ts.slice(0,10)<=$('to').value)&&(!$('lot').value||r.lot===$('lot').value));$('selection').textContent=filtered.length+' / '+reports.length+' tickets'+(demo?' · FICTIF':'');$('export').disabled=!filtered.length;const values=filtered.flatMap(r=>r.values),s=stats(values),p75=filtered.filter(r=>r.values.length===75),avgSD=mean(filtered.map(r=>r.s.sd).filter(Number.isFinite));
  $('metrics').innerHTML=metric('Tickets analysés',filtered.length,values.length+' fromages pesés')+metric('Poids moyen global',s?g(s.avg,2):'—',s?vsTarget(s.avg):'',s?classify(s.avg):'')+metric('Écart-type global',s?g(s.sd,2):'—','É.-T. moyen par ticket : '+g(avgSD,2))+metric('Dans la tolérance',pctText(s),s&&threshold?s.count.ok+' / '+s.n+' pesées':'Seuils non définis','ok')+metric('Hors tolérance',s&&threshold?fmt(100-pct(s),1)+' %':'—',s&&threshold?s.count.low+' légers · '+s.count.high+' lourds':'Seuils non définis','high');

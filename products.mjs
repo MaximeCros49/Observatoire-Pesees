@@ -1,8 +1,8 @@
 export const PRODUCTS={
  CDD:{label:'CDD 300',filename:/^CDD[\s_-]*300(?=$|[\s_.-])/i,header:/\bCDD[\s_-]*300(?=$|[\s_.-])/i,target:334.5,tolerance:8,sd:10},
- FIZ:{label:'FIZ',filename:/^FIZ(?=$|[\s_.-])/i,header:/\bFIZ(?=$|[\s_.-])/i},
- POP200:{label:'POP 200',filename:/^POP[\s_-]*200(?=$|[\s_.-])/i,header:/\bPOP[\s_-]*200(?=$|[\s_.-])/i},
- ST300:{label:'ST 300',filename:/^ST[\s_-]*300(?=$|[\s_.-])/i,header:/\bST[\s_-]*300(?=$|[\s_.-])/i},
+ FIZ:{label:'FIZ',filename:/^FIZ(?=$|[\s_.-])/i,header:/\bFIZ(?=$|[\s_.-])/i,target:210,tolerance:8,theoretical:true},
+ POP200:{label:'POP 200',filename:/^POP[\s_-]*200(?=$|[\s_.-])/i,header:/\bPOP[\s_-]*200(?=$|[\s_.-])/i,target:220,tolerance:8,theoretical:true},
+ SA300:{label:'SA 300',filename:/^SA[\s_-]*300(?=$|[\s_.-])/i,header:/\bSA[\s_-]*300(?=$|[\s_.-])/i,target:300,tolerance:8},
  BIG:{label:'BIG',filename:/^BIG(?=$|[\s_.-])/i,header:/\bBIG(?=$|[\s_.-])/i}
 };
 export function productFromHeader(text){
