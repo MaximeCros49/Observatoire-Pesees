@@ -1,4 +1,4 @@
-import {comparable,thirds,delta,profile,bounds,partitionMeans,rangeStatistics} from './profiles.mjs';
+import {comparable,thirds,delta,profile,rangeStatistics,heatmapPlan} from './profiles.mjs';
 import {filterFolderFiles} from './folder-import.mjs';
 import {parsePages,stats as rawStats} from './parser.mjs';
 import {PRODUCTS,makeThreshold,classifyWeight} from './products.mjs';
@@ -14,13 +14,12 @@ const palettes={
  light:{axis:'#647c77',grid:'#e4ece8',band:'#e6f4eb',reference:'#639c8e',line:'#267b73',individual:'#bfd0cd99',bars:'#63a998',low:'#387bb4',ok:'#267b73',high:'#bd5b59',neutral:'#8da9a3',mask:'rgba(255,255,255,.72)',edge:'#267b73',sdOk:'#69b69c',sdHigh:'#d79083'},
  dark:{axis:'#a2b7b8',grid:'#344950',band:'#28483e',reference:'#80b9ab',line:'#70d1bb',individual:'#6c8c8a9e',bars:'#64bbab',low:'#82bafb',ok:'#70d1bb',high:'#ef9d96',neutral:'#92aaa9',mask:'rgba(27,41,46,.76)',edge:'#70d1bb',sdOk:'#70d1bb',sdHigh:'#ef9d96'}
 };
-let theme='light',color=palettes.light;
+let theme='dark',color=palettes.dark;
 function setTheme(next,save=true){
- theme=next==='dark'?'dark':'light';color=palettes[theme];
+ theme=next==='light'?'light':'dark';color=palettes[theme];
  document.documentElement.dataset.theme=theme;
- $('themeToggle').setAttribute('aria-pressed',String(theme==='dark'));
+ $('themeToggle').setAttribute('aria-checked',String(theme==='dark'));
  $('themeToggle').setAttribute('title',theme==='dark'?'Activer le mode clair':'Activer le mode sombre');
- $('themeIcon').textContent=theme==='dark'?'☀':'☾';$('themeLabel').textContent=theme==='dark'?'Mode clair':'Mode sombre';
  if(save)try{localStorage.setItem('mdr-weigh-theme',theme)}catch{}
  requestAnimationFrame(drawAll);
 }
@@ -135,7 +134,7 @@ function syncThreshold(){
  $('thresholdNote').textContent=threshold?(cfg.theoretical?'Cible théorique provisoire à vérifier.':'Seuils internes appliqués uniquement à ce produit.'):'Moyennes et écarts-types disponibles. Renseigne cible et tolérance pour activer les couleurs et la conformité.';
  $('bandLegend').hidden=!threshold;
  $('distNote').textContent=threshold?'Selon les limites internes':'Distribution des poids sans seuil interne';
- $('heatNote').textContent=threshold?'Chaque case représente le poids moyen d’une tranche de pesées successives. Bleu : léger · Vert : conforme · Rouge : lourd.':'Chaque case représente le poids moyen d’une tranche de pesées successives, sans classification.';
+ $('heatNote').textContent=threshold?'Chaque case = moyenne de 3 pesées consécutives (dernière case : 1 ou 2 si nécessaire). Bleu : léger · Vert : conforme · Rouge : lourd.':'Chaque case = moyenne de 3 pesées consécutives (dernière case : 1 ou 2 si nécessaire), sans classification.';
  $('sdNote').textContent=PRODUCTS[product].sd?'Écart-type de chaque ticket · objectif ≤ '+PRODUCTS[product].sd+' g':'Écart-type de chaque ticket · aucun objectif défini';
  for(const r of reports)r.s=stats(r.values);
 }
@@ -183,7 +182,8 @@ function render(){filtered=reports.filter(r=>(!$('from').value||r.ts.slice(0,10)
  $('thirds').innerHTML=t.map((v,i)=>'<div class="third"><span>'+thirdLabels[i]+'</span><b>'+g(v,2)+'</b><span>'+ (v===null?'Aucune donnée':vsTarget(v))+'</span></div>').join('');
  const d=mean(eligible.map(delta)),up=eligible.filter(r=>delta(r)>0).length,down=eligible.filter(r=>delta(r)<0).length;
  $('insight').textContent=eligible.length?'Fin − début : '+sign(d)+' en moyenne. '+up+' ticket(s) en hausse, '+down+' en baisse et '+(eligible.length-up-down)+' stable(s). Cette tendance est descriptive et ne prouve pas une cause liée à l’égouttage.':'Aucun ticket d’au moins 3 pesées dans cette sélection.';
- $('heatmap').innerHTML=eligible.length?'<div class="heat" style="--groups:'+k+';min-width:'+Math.max(300,130+k*27)+'px"><div class="heatrow"><span>Ticket / tranche</span>'+Array.from({length:k},(_,i)=>'<span class="heatlabel" style="text-align:center" title="Avancement '+fmt((i+1)*100/k,0)+' %">'+(i+1)+'</span>').join('')+'</div>'+eligible.map(r=>'<div class="heatrow"><span class="heatlabel" title="'+r.values.length+' pesées">'+esc(label(r))+'</span>'+partitionMeans(r,k).map((w,i)=>{const [a,b]=bounds(r.values.length,k,i);return '<span class="cell '+classify(w)+'" title="Tranche '+(i+1)+' · pesées '+(a+1)+'–'+b+' · '+g(w,2)+'">'+fmt(w,0)+'</span>'}).join('')+'</div>').join('')+'</div>':'<p>Aucun ticket comparable.</p>';
+ const heat=heatmapPlan(filtered);
+ $('heatmap').innerHTML=heat.columns?'<div class="heat" style="--groups:'+heat.columns+';min-width:'+Math.max(300,160+heat.columns*32)+'px"><div class="heatrow"><span class="heat-ticket">Ticket / groupe</span>'+Array.from({length:heat.columns},(_,i)=>'<span class="heatlabel" style="text-align:center" title="Pesées '+(i*3+1)+'–'+(i*3+3)+'">'+(i+1)+'</span>').join('')+'</div>'+heat.rows.map(({report:r,groups})=>'<div class="heatrow"><span class="heat-ticket heatlabel" title="'+esc(r.name)+'">'+esc(label(r))+'<small>'+r.values.length+' pesées · '+groups.length+' groupes</small></span>'+Array.from({length:heat.columns},(_,i)=>{const gr=groups[i];if(!gr)return '<span class="cell heat-missing" title="Aucune pesée pour ce groupe">—</span>';return '<span class="cell '+classify(gr.avg)+(gr.n<3?' heat-partial':'')+'" title="Groupe '+(i+1)+' · pesées '+(gr.start+1)+'–'+gr.end+' ('+gr.n+' mesure(s)) · '+g(gr.avg,2)+'">'+fmt(gr.avg,0)+'</span>'}).join('')+'</div>').join('')+'</div>':'<p>Aucun ticket sélectionné.</p>';
  const lots=[...new Set(filtered.map(r=>r.lot))];$('lots').innerHTML=lots.map(l=>{let rs=filtered.filter(r=>r.lot===l),a=stats(rs.flatMap(r=>r.values));return '<tr><td>Lot '+esc(l)+'</td><td>'+rs.length+'</td><td>'+a.n+'</td><td>'+g(a.avg,2)+'</td><td>'+g(a.sd,2)+'</td><td>'+pctText(a)+'</td><td>'+sign(mean(rs.filter(comparable).map(delta)))+'</td></tr>'}).join('');
  $('reports').innerHTML=filtered.map((r,i)=>'<tr class="clickable" data-i="'+i+'"><td title="'+esc(r.name)+'">'+esc(r.date)+'</td><td>'+esc(r.quant||'—')+' / '+esc(r.lot)+'</td><td>'+r.s.n+'</td><td class="'+classify(r.s.avg)+'"><b>'+g(r.s.avg,2)+'</b></td><td>'+g(r.s.sd,2)+'</td><td>'+fmt(r.s.min)+' / '+fmt(r.s.max)+' g</td><td>'+pctText(r.s)+'</td><td>'+sign(delta(r))+'</td><td><button data-i="'+i+'">Détail</button> <button data-remove="'+i+'" title="Retirer ce ticket">×</button></td></tr>').join('');
  requestAnimationFrame(drawAll);
@@ -219,4 +219,4 @@ function drawAll(){if(!$('results').hidden){let labels=filtered.map(r=>short(r).
  drawProfile();}
  if($('detail').open&&detail)chart('detailChart',[{values:detail.values.map(p=>p.weight),dots:true}],detail.values.map(p=>String(p.id)),{band:!!threshold,short:true,step:10});
 }
-window.addEventListener('resize',()=>requestAnimationFrame(drawAll));let storedTheme;try{storedTheme=localStorage.getItem('mdr-weigh-theme')}catch{}setTheme(storedTheme||'light',false);syncThreshold();refresh();
+window.addEventListener('resize',()=>requestAnimationFrame(drawAll));let storedTheme;try{storedTheme=localStorage.getItem('mdr-weigh-theme')}catch{}setTheme(storedTheme||'dark',false);syncThreshold();refresh();

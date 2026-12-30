@@ -40,3 +40,21 @@ export function rangeStatistics(reports,start,end){
  }
  return {n,tickets,avg:n?avg:null,sd:n>1?Math.sqrt(Math.max(0,m2)/(n-1)):null};
 }
+
+// Carte des variations : exactement trois mesures consécutives par case,
+// sauf le dernier groupe qui conserve une ou deux mesures si nécessaire.
+// Ne normalise pas le nombre de points entre les différents tickets.
+export function tripletGroups(report){
+ const values=report.values,groups=[];
+ for(let start=0;start<values.length;start+=3){
+   const end=Math.min(start+3,values.length);
+   let sum=0;for(let i=start;i<end;i++)sum+=values[i].weight;
+   groups.push({start,end,n:end-start,avg:sum/(end-start)});
+ }
+ return groups;
+}
+export function heatmapPlan(reports){
+ const rows=reports.filter(r=>r.values.length>0).map(report=>({report,groups:tripletGroups(report)}));
+ const columns=rows.reduce((max,row)=>Math.max(max,row.groups.length),0);
+ return {rows,columns};
+}
